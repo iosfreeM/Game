@@ -1,1 +1,61 @@
+name: Build iOS Unsigned IPA (macOS 15 Intel)
 
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build Unsigned IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          command -v xcodegen || brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+
+      - name: Build unsigned iOS app (Release)
+        run: |
+          xcodebuild build \
+            -project Aetherfall.xcodeproj \
+            -scheme Aetherfall \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p build/Payload build/output
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Aetherfall.app build/Payload/
+          (cd build && zip -qry output/Aetherfall-unsigned.ipa Payload)
+          ls -lh build/output/Aetherfall-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aetherfall-iOS-IPA
+          path: build/output/Aetherfall-unsigned.ipa
+          retention-days: 30
